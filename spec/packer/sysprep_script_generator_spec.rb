@@ -6,6 +6,7 @@ RSpec.describe Packer::SysprepScriptGenerator do
   let(:repo_root) { File.expand_path("../..", __dir__) }
 
   subject(:generator) { described_class.new(stemcell_builder_dir: repo_root) }
+  let(:winrm_password) { "0123456789abcdef0123456789abcdefaA1!" }
 
   describe "#content" do
     it "rejects unknown platforms" do
@@ -30,10 +31,10 @@ RSpec.describe Packer::SysprepScriptGenerator do
     end
 
     context "for :gcp" do
-      let(:script) { generator.content(iaas: :gcp) }
+      let(:script) { generator.content(iaas: :gcp, winrm_password: winrm_password) }
 
       it "accepts string 'gcp'" do
-        expect(generator.content(iaas: "gcp")).to eq(script)
+        expect(generator.content(iaas: "gcp", winrm_password: winrm_password)).to eq(script)
       end
 
       it "does not fetch WinRM module from the network" do
@@ -41,10 +42,30 @@ RSpec.describe Packer::SysprepScriptGenerator do
         expect(script).not_to include("raw.githubusercontent.com")
       end
 
-      it "includes WinRM module content from the repo (inlined source + invoked at end)" do
+      it "includes WinRM module content from the repo and invokes it before account creation" do
         expect(script).to include("function Enable-WinRM")
         expect(script).to include("function runCmd")
-        expect(script).to match(/Write-Log "Invoking WinRM"\s*\nEnable-WinRM\z/m)
+        expect(script).to include("Write-Log \"Invoking WinRM\"\nEnable-WinRM\n")
+        expect(script).to include("Write-Log \"Creating winrmuser\"")
+      end
+
+      it "gcp appends winrmuser creation after Enable-WinRM" do
+        expect(script).to include("Write-Log \"Creating winrmuser\"")
+        expect(script).to include("$winrmPassword = ConvertTo-SecureString '#{winrm_password}' -AsPlainText -Force")
+        expect(script).to include("New-LocalUser -Name 'winrmuser' -Password $winrmPassword -PasswordNeverExpires -AccountNeverExpires -ErrorAction Stop | Out-Null")
+        expect(script).to include("Add-LocalGroupMember -SID 'S-1-5-32-544' -Member 'winrmuser' -ErrorAction Stop")
+        expect(script).to include("Write-Log \"Created winrmuser\"")
+        expect(script.index("New-LocalUser")).to be > script.rindex("Enable-WinRM")
+      end
+
+      it "gcp raises without winrm_password" do
+        [nil, ""].each do |password|
+          expect { generator.content(iaas: :gcp, winrm_password: password) }.to raise_error(ArgumentError, /winrm_password/)
+        end
+      end
+
+      it "gcp does not pass the password to Write-Log or runCmd" do
+        expect(script.lines.none? { |line| line.match?(/Write-Log|Write-Host|runCmd/) && line.include?(winrm_password) }).to be(true)
       end
 
       it "inlines module source without base64 decode or Import-Module" do
@@ -61,7 +82,7 @@ RSpec.describe Packer::SysprepScriptGenerator do
         huge = "x" * (described_class::GCP_METADATA_MAX_BYTES + 1)
         gen = described_class.new(stemcell_builder_dir: repo_root)
         allow(gen).to receive(:build_core_powershell).and_return(huge)
-        expect { gen.content(iaas: :gcp) }.to raise_error(
+        expect { gen.content(iaas: :gcp, winrm_password: winrm_password) }.to raise_error(
           ArgumentError,
           /GCE sysprep-specialize-script-ps1 metadata is .* \(limit .* bytes/
         )
@@ -70,6 +91,11 @@ RSpec.describe Packer::SysprepScriptGenerator do
 
     context "for :aws" do
       let(:user_data) { generator.content(iaas: :aws) }
+
+      it "aws output ignores winrm_password" do
+        expect(generator.content(iaas: :aws, winrm_password: "x...aA1!")).to eq(user_data)
+        expect(user_data).not_to include("New-LocalUser")
+      end
 
       it "accepts string 'aws'" do
         expect(generator.content(iaas: "aws")).to eq(user_data)
