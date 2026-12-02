@@ -33,7 +33,7 @@ module Packer
       @module_path = File.join(@stemcell_builder_dir, "modules", "BOSH.WinRM", "BOSH.WinRM.psm1")
     end
 
-    def content(iaas:)
+    def content(iaas:, winrm_password: nil)
       iaas_sym = iaas.to_sym if iaas.respond_to?(:to_sym)
       unless iaas_sym == :gcp || iaas_sym == :aws
         raise ArgumentError, "unsupported iaas: #{iaas.inspect} (expected :gcp or :aws)"
@@ -41,7 +41,11 @@ module Packer
 
       case iaas_sym
       when :gcp
-        body = build_core_powershell
+        if winrm_password.nil? || winrm_password.empty?
+          raise ArgumentError, "winrm_password must be provided for GCP"
+        end
+
+        body = [build_core_powershell, gcp_winrmuser_powershell(winrm_password)].join("\n")
         assert_size!(body, max_bytes: GCP_METADATA_MAX_BYTES, label: "GCE sysprep-specialize-script-ps1 metadata")
         body
       when :aws
@@ -56,6 +60,16 @@ module Packer
 
     def aws_additional_powershell
       "Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope LocalMachine"
+    end
+
+    def gcp_winrmuser_powershell(password)
+      <<~PS.rstrip
+        Write-Log "Creating winrmuser"
+        $winrmPassword = ConvertTo-SecureString '#{password}' -AsPlainText -Force
+        New-LocalUser -Name 'winrmuser' -Password $winrmPassword -PasswordNeverExpires -AccountNeverExpires -ErrorAction Stop | Out-Null
+        Add-LocalGroupMember -SID 'S-1-5-32-544' -Member 'winrmuser' -ErrorAction Stop
+        Write-Log "Created winrmuser"
+      PS
     end
 
     def wrap_aws_user_data_xml(inner_script)

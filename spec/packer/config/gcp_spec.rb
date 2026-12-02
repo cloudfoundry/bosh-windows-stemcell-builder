@@ -6,6 +6,7 @@ RSpec.describe Packer::Config::Gcp do
   describe "builders" do
     before(:each) do
       Timecop.freeze
+      allow(SecureRandom).to receive(:hex).with(16).and_return("0123456789abcdef0123456789abcdef")
     end
 
     after(:each) do
@@ -13,8 +14,9 @@ RSpec.describe Packer::Config::Gcp do
     end
 
     let(:repo_root) { File.expand_path("../../..", __dir__) }
+    let(:winrm_password) { "0123456789abcdef0123456789abcdefaA1!" }
     let(:expected_sysprep_script_ps1) {
-      Packer::SysprepScriptGenerator.new.content(iaas: :gcp)
+      Packer::SysprepScriptGenerator.new.content(iaas: :gcp, winrm_password: winrm_password)
     }
 
     let(:builders) {
@@ -50,6 +52,7 @@ RSpec.describe Packer::Config::Gcp do
         "use_internal_ip" => false,
         "communicator" => "winrm",
         "winrm_username" => "winrmuser",
+        "winrm_password" => winrm_password,
         "winrm_use_ssl" => false,
         "winrm_timeout" => "1h",
         "state_timeout" => "10m",
@@ -62,6 +65,28 @@ RSpec.describe Packer::Config::Gcp do
 
     it "returns the expected googlecompute builder" do
       expect(builders[0]).to eq(baseline_builders)
+    end
+
+    it "sets winrm_password and embeds the same value in the specialize script" do
+      allow(SecureRandom).to receive(:hex).with(16).and_call_original
+      config = Packer::Config::Gcp.new(
+        account_json: "some-account-json",
+        project_id: "some-project-id",
+        source_image: "some-source-image",
+        output_directory: "",
+        image_family: "some-image-family",
+        os: os,
+        version: "",
+        vm_prefix: "some-vm-prefix",
+        vm_type: "some-vm-type"
+      )
+
+      first_builder = config.builders[0]
+      second_builder = config.builders[0]
+
+      expect(first_builder["winrm_password"]).to match(/\A\h{32}aA1!\z/)
+      expect(first_builder["metadata"]["sysprep-specialize-script-ps1"]).to include("'#{first_builder["winrm_password"]}'")
+      expect(second_builder["winrm_password"]).to eq(first_builder["winrm_password"])
     end
 
     it "embeds sysprep-specialize-script-ps1 from SysprepScriptGenerator (not a mutable URL)" do

@@ -39,7 +39,7 @@ module Packer
       end
 
       def builders
-        sysprep_script_ps1 = SysprepScriptGenerator.new.content(iaas: :gcp)
+        sysprep_script_ps1 = SysprepScriptGenerator.new.content(iaas: :gcp, winrm_password: winrm_password)
 
         [
           {
@@ -60,6 +60,7 @@ module Packer
             "use_internal_ip" => @omit_external_ip,
             "communicator" => "winrm",
             "winrm_username" => "winrmuser",
+            "winrm_password" => winrm_password,
             "winrm_use_ssl" => false,
             "winrm_timeout" => "1h",
             "state_timeout" => "10m",
@@ -80,6 +81,12 @@ module Packer
           "builders" => builders,
           "provisioners" => provisioners
         )
+      end
+
+      private
+
+      def winrm_password
+        @winrm_password ||= SecureRandom.hex(16) + "aA1!"
       end
     end
   end
