@@ -12,7 +12,7 @@ if ! govc device.info -vm.ipath=${VM_TO_REVERT} 'ethernet-*' ; then
 fi
 
 snapshots=$(govc snapshot.tree -c=false -dc=${DATACENTER} -vm=${VM_TO_REVERT})
-if sed 's/^ *//' <<< "${snapshots}" | grep -qxF "${SNAPSHOT_NAME}"; then
+if sed 's/^ *//' <<< "${snapshots}" | grep -xF "${SNAPSHOT_NAME}" >/dev/null; then
     echo "Reverting ${VM_TO_REVERT} to snapshot ${SNAPSHOT_NAME}"
     govc snapshot.revert -s=true -dc=${DATACENTER} -vm=${VM_TO_REVERT} "${SNAPSHOT_NAME}"
 else
