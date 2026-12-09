@@ -16,7 +16,9 @@ old_snapshot_ids=$(
 echo "Snapshotting ${VM_TO_SNAPSHOT} to snapshot ${SNAPSHOT_NAME}"
 govc snapshot.create -m=true -dc=${DATACENTER} -vm=${VM_TO_SNAPSHOT} "${SNAPSHOT_NAME}"
 
-for snapshot_id in ${old_snapshot_ids}; do
-    echo "Removing old snapshot ${snapshot_id} of ${VM_TO_SNAPSHOT}"
-    govc snapshot.remove -dc=${DATACENTER} -vm=${VM_TO_SNAPSHOT} "${snapshot_id}"
-done
+while read -r snapshot_id; do
+    if [[ -n "${snapshot_id}" ]]; then
+        echo "Removing old snapshot ${snapshot_id} of ${VM_TO_SNAPSHOT}"
+        govc snapshot.remove -dc=${DATACENTER} -vm=${VM_TO_SNAPSHOT} "${snapshot_id}"
+    fi
+done <<< "${old_snapshot_ids}"
