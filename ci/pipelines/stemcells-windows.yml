@@ -1140,6 +1140,9 @@ jobs:
             resource: stembuild-linux-build-number
             passed: [stembuild-linux]
             tags: [*worker_tag]
+          - get: main-version
+            passed: [stembuild-linux]
+            tags: [*worker_tag]
           - get: bosh-agent-release
             passed: [stembuild-linux]
       - task: lgpo-binary
@@ -1232,6 +1235,9 @@ jobs:
             - get: stembuild-linux-stemcell
               passed: [create-stembuild-linux-stemcell]
               trigger: true
+            - get: main-version
+              passed: [create-stembuild-linux-stemcell]
+              tags: [*worker_tag]
             - get: bosh-agent-release
               passed: [create-stembuild-linux-stemcell]
       - do:
@@ -1273,6 +1279,9 @@ jobs:
             - get: stembuild-linux-stemcell
               trigger: true
               passed: [test-stembuild-linux-stemcell]
+            - get: main-version
+              passed: [test-stembuild-linux-stemcell]
+              tags: [*worker_tag]
             - get: bosh-agent-release
               passed: [test-stembuild-linux-stemcell]
             - get: bosh-integration-registry-image
@@ -1312,6 +1321,9 @@ jobs:
             trigger: true
           - get: build-number
             resource: stembuild-windows-build-number
+            passed: [stembuild-windows]
+            tags: [*worker_tag]
+          - get: main-version
             passed: [stembuild-windows]
             tags: [*worker_tag]
           - get: bosh-agent-release
@@ -1408,6 +1420,9 @@ jobs:
             - get: stembuild-windows-stemcell
               passed: [create-stembuild-windows-stemcell]
               trigger: true
+            - get: main-version
+              passed: [create-stembuild-windows-stemcell]
+              tags: [*worker_tag]
             - get: bosh-agent-release
               passed: [create-stembuild-windows-stemcell]
       - do:
@@ -1449,6 +1464,9 @@ jobs:
             - get: stembuild-windows-stemcell
               trigger: true
               passed: [test-stembuild-windows-stemcell]
+            - get: main-version
+              passed: [test-stembuild-windows-stemcell]
+              tags: [*worker_tag]
             - get: bosh-agent-release
               passed: [test-stembuild-windows-stemcell]
             - get: bosh-integration-registry-image
@@ -2339,13 +2357,18 @@ jobs:
               passed: [wuts-stembuild-linux-stemcell]
             - get: stembuild-linux-stemcell
               passed: [wuts-stembuild-linux-stemcell]
+              trigger: true
             - get: stembuild-untested-windows
               passed: [wuts-stembuild-windows-stemcell]
+              trigger: true
             - get: main-version
               passed:
-                - wuts-gcp
-                - wuts-aws-govcloud  # implies => aws-build-number
+                - wuts-aws
+                - wuts-aws-govcloud
                 - wuts-azure
+                - wuts-gcp
+                - wuts-stembuild-linux-stemcell
+                - wuts-stembuild-windows-stemcell
               tags: [*worker_tag]
             - get: packer-output-ami
               passed: [wuts-aws]
