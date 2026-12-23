@@ -120,6 +120,16 @@ resource_types:
       password: ((docker.password))
 
 resources:
+  # Every Windows line tests on one small BOSH director. Two stemcell uploads at the
+  # same time stall it, so the Azure tests of all lines take turns.
+  - name: azure-director-lock
+    type: pool
+    source:
+      uri: https://github.com/cloudfoundry/bosh-windows-stemcell-builder.git
+      branch: azure-director-lock
+      pool: azure-director
+      username: bosh-admin-bot
+      password: ((github_public_repo_token))
   # type: git
   - name: stemcell-builder
     type: git
@@ -2045,6 +2055,8 @@ jobs:
           STEMCELL_OS: windows((BASE_OS_VERSION))
           DESTINATION_DIR: heavy-stemcell
           WORKING_DIR: '.'
+      - put: azure-director-lock
+        params: { acquire: true }
       - task: run-bwats-azure-stemcell
         file: bosh-windows-stemcell-builder-ci/ci/tasks/run-bwats/task.yml
         image: bosh-windows-stemcell-builder-ci-image
@@ -2065,6 +2077,10 @@ jobs:
           DEFAULT_USERNAME: ((stembuild_bwats_vm_user.username))
           DEFAULT_PASSWORD: ((stembuild_bwats_vm_user.password))
           NTP_SERVERS: ((bwats_ntp_servers.azure))
+        ensure:
+          put: azure-director-lock
+          params: { release: azure-director-lock }
+          attempts: 3
       - put: azure-tested
         params:
           file: bosh-windows-stemcell/light-bosh-stemcell-*-azure-hyperv-windows((BASE_OS_VERSION))-go_agent.tgz
@@ -2108,6 +2124,8 @@ jobs:
         params:
           STEMCELL_OS: windows((BASE_OS_VERSION))
           DESTINATION_DIR: heavy-stemcell
+      - put: azure-director-lock
+        params: { acquire: true }
       - do:
           - task: run-wuts
             file: windows-utilities-release/ci/tasks/run-wuts/task.yml
@@ -2126,6 +2144,10 @@ jobs:
               STEMCELL_OS: *windows_os_version
               VM_EXTENSIONS: ""
               VM_TYPE: ((AZURE_HEAVY_VM_TYPE))
+        ensure:
+          put: azure-director-lock
+          params: { release: azure-director-lock }
+          attempts: 3
 
   - name: create-gcp
     serial: true
