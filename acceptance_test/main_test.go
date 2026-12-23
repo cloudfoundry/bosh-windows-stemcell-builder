@@ -42,11 +42,11 @@ var _ = BeforeSuite(func() {
 	Expect(configFilePath).ToNot(BeEmpty(), fmt.Sprintf("invalid testConfig file path: '%s'", configFilePath))
 
 	body, err := os.ReadFile(configFilePath)
-	By(fmt.Sprintf("ReadFile:  '%s'\n%s", configFilePath, string(body)))
+	By(fmt.Sprintf("ReadFile:  '%s'", configFilePath))
 	Expect(err).NotTo(HaveOccurred(), fmt.Sprintf("empty testConfig file path: '%s'", configFilePath))
 
 	err = json.Unmarshal(body, &testConfig)
-	Expect(err).NotTo(HaveOccurred(), fmt.Sprintf("unable to parse testConfig file '%s', %v:", string(body), err))
+	Expect(err).NotTo(HaveOccurred(), fmt.Sprintf("unable to parse testConfig file '%s', %v:", configFilePath, err))
 
 	Expect(testConfig.StemcellOs).ToNot(BeEmpty(), fmt.Sprintf("missing required field: '%s'", "stemcell_os"))
 
@@ -257,7 +257,6 @@ func (c *BoshCommand) args(command string) []string {
 		"--non-interactive",
 		fmt.Sprintf("--environment=%s", c.DirectorIP),
 		fmt.Sprintf("--client=%s", c.Client),
-		fmt.Sprintf("--client-secret=%s", c.ClientSecret),
 	}
 	if c.CertPath != "" {
 		commonArgs = append(commonArgs, fmt.Sprintf("--ca-cert=%s", c.CertPath))
@@ -280,6 +279,8 @@ func (c *BoshCommand) RunErrand(errandName string, deploymentName string) error 
 
 func (c *BoshCommand) RunInStdOut(command, dir string) ([]byte, error) {
 	cmd := exec.Command("bosh", c.args(command)...)
+	// The secret stays out of the arguments because this suite logs them.
+	cmd.Env = append(os.Environ(), fmt.Sprintf("BOSH_CLIENT_SECRET=%s", c.ClientSecret))
 
 	if dir != "" {
 		cmd.Dir = dir
