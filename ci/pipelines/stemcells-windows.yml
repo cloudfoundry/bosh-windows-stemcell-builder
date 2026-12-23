@@ -41,6 +41,8 @@ groups:
       - publish-azure-offer
       - stembuild-windows
       - stembuild-linux
+      - integration-stembuild-windows
+      - integration-stembuild-linux
       - create-stembuild-linux-stemcell
       - test-stembuild-linux-stemcell
       - wuts-stembuild-linux-stemcell
@@ -75,6 +77,8 @@ groups:
     jobs:
       - stembuild-windows
       - stembuild-linux
+      - integration-stembuild-windows
+      - integration-stembuild-linux
       - create-stembuild-linux-stemcell
       - test-stembuild-linux-stemcell
       - wuts-stembuild-linux-stemcell
@@ -900,7 +904,6 @@ jobs:
               tags: [*worker_tag]
             - get: bosh-agent-release
               passed: [build]
-            - get: ovftool
             - get: blobstore-dav-cli
             - get: blobstore-s3-cli
             - get: blobstore-gcs-cli
@@ -926,27 +929,63 @@ jobs:
             - task: unit-test
               file: bosh-windows-stemcell-builder-ci/ci/tasks/test-units-stembuild-windows/task.yml
               tags: [*worker_tag_windows]
-            - task: setup-integration-test-vm
-              tags: [*worker_tag_windows]
-              file: bosh-windows-stemcell-builder-ci/ci/tasks/setup-integration-test-vm/task.yml
-              image: bosh-windows-stemcell-builder-ci-image
-              params:
-                VCENTER_ADMIN_CREDENTIAL_URL: ((nimbus_windows_auth_url))
-                OS_LINE: *windows_os_line
-                BASE_VM_IPATH: /dc0/vm/windows-stemcell-ci/stembuild-base-vm-2019
-                CLONE_DATASTORE: ((nimbus_windows_ds))
-                CLONE_RESOURCE_POOL: /dc0/host/concourse_cluster/Resources
-                CLONE_FOLDER: /dc0/vm/windows-stemcell-ci
-                CLONE_PREFIX: windows-stembuild-integration
-                VM_CUSTOMIZATION_NAME: Windows-Stemcell-Base-2019
-                VM_ORG_NAME: Broadcom
-                VM_USERNAME: Tanzu Platform
       - task: generate-deps-file
         file: bosh-windows-stemcell-builder-ci/ci/tasks/generate-deps-file/task.yml
         image: bosh-windows-stemcell-builder-ci-image
       - task: zip-files
         file: bosh-windows-stemcell-builder-ci/ci/tasks/zip-files/task.yml
         image: bosh-windows-stemcell-builder-ci-image
+      - task: build
+        tags: [*worker_tag_windows]
+        file: bosh-windows-stemcell-builder-ci/ci/tasks/build-stembuild-windows/task.yml
+        params:
+          STEMCELL_AUTOMATION_ZIP: zip-file/StemcellAutomation-*.zip
+      - put: stembuild-untested-windows
+        params:
+          file: output/stembuild-windows-x86_64-*.exe
+
+  - name: integration-stembuild-windows
+    serial: true
+    plan:
+      - in_parallel:
+          fail_fast: true
+          steps:
+            - get: bosh-windows-stemcell-builder-ci
+              tags: [*worker_tag]
+            - get: bosh-windows-stemcell-builder-ci-image
+              tags: [*worker_tag]
+            - get: stemcell-builder
+              passed: [stembuild-windows]
+              tags: [*worker_tag]
+            - get: version
+              resource: stembuild-windows-build-number
+              passed: [stembuild-windows]
+              trigger: true
+              tags: [*worker_tag]
+            - get: main-version
+              passed: [stembuild-windows]
+              tags: [*worker_tag]
+            - get: bosh-agent-release
+              passed: [stembuild-windows]
+            - get: stembuild-untested-windows
+              passed: [stembuild-windows]
+              params:
+                skip_download: true
+      - task: setup-integration-test-vm
+        tags: [*worker_tag_windows]
+        file: bosh-windows-stemcell-builder-ci/ci/tasks/setup-integration-test-vm/task.yml
+        image: bosh-windows-stemcell-builder-ci-image
+        params:
+          VCENTER_ADMIN_CREDENTIAL_URL: ((nimbus_windows_auth_url))
+          OS_LINE: *windows_os_line
+          BASE_VM_IPATH: /dc0/vm/windows-stemcell-ci/stembuild-base-vm-2019
+          CLONE_DATASTORE: ((nimbus_windows_ds))
+          CLONE_RESOURCE_POOL: /dc0/host/concourse_cluster/Resources
+          CLONE_FOLDER: /dc0/vm/windows-stemcell-ci
+          CLONE_PREFIX: windows-stembuild-integration
+          VM_CUSTOMIZATION_NAME: Windows-Stemcell-Base-2019
+          VM_ORG_NAME: Broadcom
+          VM_USERNAME: Tanzu Platform
       - load_var: integration-vm-name
         file: integration-vm-name/name
         format: trim
@@ -988,14 +1027,6 @@ jobs:
           PACKAGE_TEST_VM_NAME: stembuild-integration-base-vm-2019
           OS_LINE: *windows_os_line
           TARGET_VM_IP: ((.:integration-vm-ip))
-      - task: build
-        tags: [*worker_tag_windows]
-        file: bosh-windows-stemcell-builder-ci/ci/tasks/build-stembuild-windows/task.yml
-        params:
-          STEMCELL_AUTOMATION_ZIP: zip-file/StemcellAutomation-*.zip
-      - put: stembuild-untested-windows
-        params:
-          file: output/stembuild-windows-x86_64-*.exe
     ensure:
       do:
         - task: delete-integration-test-vm
@@ -1057,27 +1088,64 @@ jobs:
             - task: unit-test
               file: bosh-windows-stemcell-builder-ci/ci/tasks/test-units-stembuild-linux/task.yml
               image: bosh-windows-stemcell-builder-ci-image
-            - task: setup-integration-test-vm
-              file: bosh-windows-stemcell-builder-ci/ci/tasks/setup-integration-test-vm/task.yml
-              image: bosh-windows-stemcell-builder-ci-image
-              tags: [*worker_tag_windows]
-              params:
-                VCENTER_ADMIN_CREDENTIAL_URL: ((nimbus_windows_auth_url))
-                OS_LINE: *windows_os_line
-                BASE_VM_IPATH: /dc0/vm/windows-stemcell-ci/stembuild-base-vm-2019
-                CLONE_DATASTORE: ((nimbus_windows_ds))
-                CLONE_RESOURCE_POOL: /dc0/host/concourse_cluster/Resources
-                CLONE_FOLDER: /dc0/vm/windows-stemcell-ci
-                CLONE_PREFIX: linux-stembuild-integration
-                VM_CUSTOMIZATION_NAME: Windows-Stemcell-Base-2019
-                VM_ORG_NAME: Broadcom
-                VM_USERNAME: Tanzu Platform
       - task: generate-deps-file
         file: bosh-windows-stemcell-builder-ci/ci/tasks/generate-deps-file/task.yml
         image: bosh-windows-stemcell-builder-ci-image
       - task: zip-files
         file: bosh-windows-stemcell-builder-ci/ci/tasks/zip-files/task.yml
         image: bosh-windows-stemcell-builder-ci-image
+      - task: build
+        file: bosh-windows-stemcell-builder-ci/ci/tasks/build-stembuild-linux/task.yml
+        image: bosh-windows-stemcell-builder-ci-image
+        params:
+          STEMCELL_AUTOMATION_ZIP: zip-file/StemcellAutomation-*.zip
+      - put: stembuild-untested-linux
+        params:
+          file: output/stembuild-linux-x86_64-*
+
+  - name: integration-stembuild-linux
+    serial: true
+    plan:
+      - in_parallel:
+          fail_fast: true
+          steps:
+            - get: bosh-windows-stemcell-builder-ci
+              tags: [*worker_tag]
+            - get: bosh-windows-stemcell-builder-ci-image
+              tags: [*worker_tag]
+            - get: stemcell-builder
+              passed: [stembuild-linux]
+              tags: [*worker_tag]
+            - get: version
+              resource: stembuild-linux-build-number
+              passed: [stembuild-linux]
+              trigger: true
+              tags: [*worker_tag]
+            - get: main-version
+              passed: [stembuild-linux]
+              tags: [*worker_tag]
+            - get: bosh-agent-release
+              passed: [stembuild-linux]
+            - get: stembuild-untested-linux
+              passed: [stembuild-linux]
+              params:
+                skip_download: true
+            - get: ovftool
+      - task: setup-integration-test-vm
+        file: bosh-windows-stemcell-builder-ci/ci/tasks/setup-integration-test-vm/task.yml
+        image: bosh-windows-stemcell-builder-ci-image
+        tags: [*worker_tag_windows]
+        params:
+          VCENTER_ADMIN_CREDENTIAL_URL: ((nimbus_windows_auth_url))
+          OS_LINE: *windows_os_line
+          BASE_VM_IPATH: /dc0/vm/windows-stemcell-ci/stembuild-base-vm-2019
+          CLONE_DATASTORE: ((nimbus_windows_ds))
+          CLONE_RESOURCE_POOL: /dc0/host/concourse_cluster/Resources
+          CLONE_FOLDER: /dc0/vm/windows-stemcell-ci
+          CLONE_PREFIX: linux-stembuild-integration
+          VM_CUSTOMIZATION_NAME: Windows-Stemcell-Base-2019
+          VM_ORG_NAME: Broadcom
+          VM_USERNAME: Tanzu Platform
       - load_var: integration-vm-name
         file: integration-vm-name/name
         format: trim
@@ -1120,14 +1188,6 @@ jobs:
           PACKAGE_TEST_VM_NAME: stembuild-integration-base-vm-2019
           OS_LINE: *windows_os_line
           TARGET_VM_IP: ((.:integration-vm-ip))
-      - task: build
-        file: bosh-windows-stemcell-builder-ci/ci/tasks/build-stembuild-linux/task.yml
-        image: bosh-windows-stemcell-builder-ci-image
-        params:
-          STEMCELL_AUTOMATION_ZIP: zip-file/StemcellAutomation-*.zip
-      - put: stembuild-untested-linux
-        params:
-          file: output/stembuild-linux-x86_64-*
     ensure:
       do:
         - task: delete-integration-test-vm
@@ -2418,6 +2478,8 @@ jobs:
             - get: stemcell-builder
               tags: [*worker_tag]
               passed:
+                - integration-stembuild-linux
+                - integration-stembuild-windows
                 - test-aws
                 - wuts-aws
                 - test-aws-govcloud
@@ -2431,6 +2493,7 @@ jobs:
                 - wuts-stembuild-windows-stemcell
             - get: stembuild-untested-linux
               passed:
+                - integration-stembuild-linux
                 - test-stembuild-linux-stemcell
                 - wuts-stembuild-linux-stemcell
             - get: stembuild-linux-stemcell
@@ -2440,11 +2503,14 @@ jobs:
               trigger: true
             - get: stembuild-untested-windows
               passed:
+                - integration-stembuild-windows
                 - test-stembuild-windows-stemcell
                 - wuts-stembuild-windows-stemcell
               trigger: true
             - get: main-version
               passed:
+                - integration-stembuild-linux
+                - integration-stembuild-windows
                 - test-aws
                 - wuts-aws
                 - test-aws-govcloud
@@ -2482,6 +2548,8 @@ jobs:
               tags: [*worker_tag]
             - get: bosh-agent-release
               passed:
+                - integration-stembuild-linux
+                - integration-stembuild-windows
                 - test-aws
                 - wuts-aws
                 - test-aws-govcloud
