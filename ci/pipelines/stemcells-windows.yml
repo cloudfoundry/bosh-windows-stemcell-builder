@@ -1292,6 +1292,8 @@ jobs:
 
   - name: test-stembuild-linux-stemcell
     serial: true
+    # Several large stemcell uploads at once fail on this director.
+    serial_groups: [vsphere-linux]
     plan:
       - in_parallel:
           fail_fast: true
@@ -1315,18 +1317,12 @@ jobs:
               tags: [*worker_tag]
             - get: bosh-agent-release
               passed: [create-stembuild-linux-stemcell]
-      - task: suffix-stemcell-version
-        file: bosh-windows-stemcell-builder-ci/ci/tasks/suffix-stemcell-version/task.yml
-        image: bosh-windows-stemcell-builder-ci-image
-        input_mapping: { stemcell: stembuild-linux-stemcell }
-        params:
-          VERSION_SUFFIX: bwats-linux
       - do:
           - task: run-bwats-stembuild-linux
             file: bosh-windows-stemcell-builder-ci/ci/tasks/run-bwats/task.yml
             image: bosh-windows-stemcell-builder-ci-image
             tags: [*worker_tag_windows]
-            input_mapping: { stemcell: suffixed-stemcell }
+            input_mapping: { stemcell: stembuild-linux-stemcell }
             params:
               BOSH_CA_CERT: ((nimbus_windows_bosh_ca_cert.ca))
               BOSH_CLIENT: ((nimbus_windows_bosh_client.username))
@@ -1344,12 +1340,12 @@ jobs:
 
   - name: wuts-stembuild-linux-stemcell
     serial: true
+    # Several large stemcell uploads at once fail on this director.
+    serial_groups: [vsphere-linux]
     plan:
       - in_parallel:
           fail_fast: true
           steps:
-            - get: bosh-windows-stemcell-builder-ci-image
-              tags: [*worker_tag]
             - get: bosh-windows-stemcell-builder-ci
               tags: [*worker_tag]
             - get: windows-utilities-release
@@ -1367,18 +1363,12 @@ jobs:
             - get: bosh-agent-release
               passed: [create-stembuild-linux-stemcell]
             - get: bosh-integration-registry-image
-      - task: suffix-stemcell-version
-        file: bosh-windows-stemcell-builder-ci/ci/tasks/suffix-stemcell-version/task.yml
-        image: bosh-windows-stemcell-builder-ci-image
-        input_mapping: { stemcell: stembuild-linux-stemcell }
-        params:
-          VERSION_SUFFIX: wuts-linux
       - do:
           - task: run-wuts
             file: windows-utilities-release/ci/tasks/run-wuts/task.yml
             image: bosh-integration-registry-image
             tags: [*worker_tag_windows]
-            input_mapping: { stemcell: suffixed-stemcell }
+            input_mapping: { stemcell: stembuild-linux-stemcell }
             params:
               AZ: z1
               BOSH_CA_CERT: ((nimbus_windows_bosh_ca_cert.ca))
@@ -1489,6 +1479,8 @@ jobs:
 
   - name: test-stembuild-windows-stemcell
     serial: true
+    # Several large stemcell uploads at once fail on this director.
+    serial_groups: [vsphere-windows]
     plan:
       - in_parallel:
           fail_fast: true
@@ -1512,18 +1504,12 @@ jobs:
               tags: [*worker_tag]
             - get: bosh-agent-release
               passed: [create-stembuild-windows-stemcell]
-      - task: suffix-stemcell-version
-        file: bosh-windows-stemcell-builder-ci/ci/tasks/suffix-stemcell-version/task.yml
-        image: bosh-windows-stemcell-builder-ci-image
-        input_mapping: { stemcell: stembuild-windows-stemcell }
-        params:
-          VERSION_SUFFIX: bwats-windows
       - do:
           - task: run-bwats-stembuild-windows
             file: bosh-windows-stemcell-builder-ci/ci/tasks/run-bwats/task.yml
             image: bosh-windows-stemcell-builder-ci-image
             tags: [*worker_tag_windows]
-            input_mapping: { stemcell: suffixed-stemcell }
+            input_mapping: { stemcell: stembuild-windows-stemcell }
             params:
               BOSH_CA_CERT: ((nimbus_windows_bosh_ca_cert.ca))
               BOSH_CLIENT: ((nimbus_windows_bosh_client.username))
@@ -1541,12 +1527,12 @@ jobs:
 
   - name: wuts-stembuild-windows-stemcell
     serial: true
+    # Several large stemcell uploads at once fail on this director.
+    serial_groups: [vsphere-windows]
     plan:
       - in_parallel:
           fail_fast: true
           steps:
-            - get: bosh-windows-stemcell-builder-ci-image
-              tags: [*worker_tag]
             - get: bosh-windows-stemcell-builder-ci
               tags: [*worker_tag]
             - get: windows-utilities-release
@@ -1564,18 +1550,12 @@ jobs:
             - get: bosh-agent-release
               passed: [create-stembuild-windows-stemcell]
             - get: bosh-integration-registry-image
-      - task: suffix-stemcell-version
-        file: bosh-windows-stemcell-builder-ci/ci/tasks/suffix-stemcell-version/task.yml
-        image: bosh-windows-stemcell-builder-ci-image
-        input_mapping: { stemcell: stembuild-windows-stemcell }
-        params:
-          VERSION_SUFFIX: wuts-windows
       - do:
           - task: run-wuts
             file: windows-utilities-release/ci/tasks/run-wuts/task.yml
             image: bosh-integration-registry-image
             tags: [*worker_tag_windows]
-            input_mapping: { stemcell: suffixed-stemcell }
+            input_mapping: { stemcell: stembuild-windows-stemcell }
             params:
               AZ: z1
               BOSH_CA_CERT: ((nimbus_windows_bosh_ca_cert.ca))
