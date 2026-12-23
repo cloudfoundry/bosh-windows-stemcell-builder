@@ -43,7 +43,7 @@ resume_hint="Check Partner Center before re-triggering publish-azure-offer (fly 
 PC_POLL_GIVE_UP_HINT=${resume_hint}
 describe='"\(.id) (target \(.target.targetType), status \(.status), result \(.result))"'
 # 113h, so a release that goes live on the poll after the last check still ends inside the
-# pipeline's 120h timeout: 113h + 1h poll sleep + up to ~1h outage + 4h grace <= 120h.
+# pipeline's 120h timeout: 113h + 10 min poll sleep + up to ~2h20 outage + 4h grace <= 120h.
 deadline=$(( $(date +%s) + 113 * 3600 ))
 
 # One poll: the pinned submission's own status and, once it is live and succeeded, whether the
@@ -90,8 +90,8 @@ while true; do
     echo "${resume_hint}" >&2
     exit 1
   fi
-  echo "Checking again in 60 minutes"
-  sleep 3600
+  echo "Checking again in 10 minutes"
+  sleep 600
 done
 
 # Partner Center documents up to 4 hours before a live listing is visible.
