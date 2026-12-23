@@ -233,14 +233,14 @@ function pc_release_submission() {
 }
 
 # Multi-day waits: call after a poll (including its token request) failed after retries.
-# Fails once the current run of failures has lasted 60 minutes; otherwise waits 10 minutes
+# Fails once the current run of failures has lasted 2 hours; otherwise waits 10 minutes
 # before the caller's next poll. On failing, prints the caller's PC_POLL_GIVE_UP_HINT, if set,
 # as the next step.
 function pc_poll_failed() {
   local now
   now=$(date +%s)
   PC_POLL_FIRST_FAILURE=${PC_POLL_FIRST_FAILURE:-${now}}
-  if [[ $(( now - PC_POLL_FIRST_FAILURE )) -ge 3600 ]]; then
+  if [[ $(( now - PC_POLL_FIRST_FAILURE )) -ge 7200 ]]; then
     echo "ERROR: polls have been failing for $(( (now - PC_POLL_FIRST_FAILURE) / 60 )) minutes; giving up" >&2
     [[ -z "${PC_POLL_GIVE_UP_HINT:-}" ]] || echo "${PC_POLL_GIVE_UP_HINT}" >&2
     return 1

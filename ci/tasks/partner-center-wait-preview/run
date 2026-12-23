@@ -34,9 +34,9 @@ failed_hint="See the submission's errors in Partner Center; once the cause is fi
 describe='"\(.id) (target \(.target.targetType), status \(.status), result \(.result))"'
 # shellcheck disable=SC2034 # read by pc_poll_failed in the library
 PC_POLL_GIVE_UP_HINT="Check Partner Center before re-triggering publish-azure-offer (fly -t bosh-ecosystem trigger-job -j ${PUBLISH_JOB}): once the API answers again, a re-trigger finds this release's newest submission and waits again"
-# 166h, so the task fails with this message inside the pipeline's 168h timeout:
-# 166h + 30 min poll sleep + up to ~60 min outage <= 168h.
-deadline=$(( $(date +%s) + 166 * 3600 ))
+# 165h, so the task fails with this message inside the pipeline's 168h timeout:
+# 165h + 10 min poll sleep + up to ~2h20 outage <= 168h.
+deadline=$(( $(date +%s) + 165 * 3600 ))
 
 # 1. First poll: identify this release's submission. A token or GET failure (after the
 # library's retries) is a failed poll; the token is fetched in this shell so it outlives $(...).
@@ -77,12 +77,12 @@ while true; do
     break
   fi
   if [[ $(date +%s) -ge ${deadline} ]]; then
-    echo "ERROR: preview submission ${submission_id} is still pending after 166 hours" >&2
-    echo "Check Partner Center; while ${submission_id} is this release's newest submission, re-triggering publish-azure-offer (fly -t bosh-ecosystem trigger-job -j ${PUBLISH_JOB}) pins it again and waits another 166 hours" >&2
+    echo "ERROR: preview submission ${submission_id} is still pending after 165 hours" >&2
+    echo "Check Partner Center; while ${submission_id} is this release's newest submission, re-triggering publish-azure-offer (fly -t bosh-ecosystem trigger-job -j ${PUBLISH_JOB}) pins it again and waits another 165 hours" >&2
     exit 1
   fi
-  echo "Preview submission $(jq -r "${describe}" <<<"${submission}") is pending; checking again in 30 minutes"
-  sleep 1800
+  echo "Preview submission $(jq -r "${describe}" <<<"${submission}") is pending; checking again in 10 minutes"
+  sleep 600
   until pc_token && submissions=$(pc_get "submission/${product}" 2022-03-01-preview2); do
     pc_poll_failed
   done
