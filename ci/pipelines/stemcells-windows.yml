@@ -44,9 +44,11 @@ groups:
       - integration-stembuild-windows
       - integration-stembuild-linux
       - create-stembuild-linux-stemcell
+      - upload-stembuild-linux-stemcell
       - test-stembuild-linux-stemcell
       - wuts-stembuild-linux-stemcell
       - create-stembuild-windows-stemcell
+      - upload-stembuild-windows-stemcell
       - test-stembuild-windows-stemcell
       - wuts-stembuild-windows-stemcell
       - test-bosh-psmodules
@@ -80,9 +82,11 @@ groups:
       - integration-stembuild-windows
       - integration-stembuild-linux
       - create-stembuild-linux-stemcell
+      - upload-stembuild-linux-stemcell
       - test-stembuild-linux-stemcell
       - wuts-stembuild-linux-stemcell
       - create-stembuild-windows-stemcell
+      - upload-stembuild-windows-stemcell
       - test-stembuild-windows-stemcell
       - wuts-stembuild-windows-stemcell
   - name: promote
@@ -1290,17 +1294,16 @@ jobs:
         params:
           file: stembuild-built-stemcell/bosh-stemcell-*-vsphere-esxi-windows((BASE_OS_VERSION))-go_agent.tgz
 
-  - name: test-stembuild-linux-stemcell
+  - name: upload-stembuild-linux-stemcell
     serial: true
-    # Several large stemcell uploads at once fail on this director.
-    serial_groups: [vsphere-linux]
+    # The director disk has space for one stemcell upload at a time. The test jobs skip their own
+    # upload, because the stemcell version already exists.
+    serial_groups: [vsphere-stemcell-upload]
     plan:
       - in_parallel:
           fail_fast: true
           steps:
             - get: bosh-windows-stemcell-builder-ci
-              tags: [*worker_tag]
-            - get: bosh-windows-stemcell-acceptance-tests
               tags: [*worker_tag]
             - get: bosh-windows-stemcell-builder-ci-image
               tags: [*worker_tag]
@@ -1317,6 +1320,58 @@ jobs:
               tags: [*worker_tag]
             - get: bosh-agent-release
               passed: [create-stembuild-linux-stemcell]
+      - in_parallel:
+          - task: upload-stemcell-for-bwats
+            file: bosh-windows-stemcell-builder-ci/ci/tasks/upload-stemcell-to-director/task.yml
+            image: bosh-windows-stemcell-builder-ci-image
+            tags: [*worker_tag_windows]
+            input_mapping: { stemcell: stembuild-linux-stemcell }
+            params: &vsphere_upload_params
+              BOSH_CA_CERT: ((nimbus_windows_bosh_ca_cert.ca))
+              BOSH_CLIENT: ((nimbus_windows_bosh_client.username))
+              BOSH_CLIENT_SECRET: ((nimbus_windows_bosh_client.password))
+              BOSH_ENVIRONMENT: ((nimbus_windows_bosh_environment))
+              SSH_TUNNEL_IP: ((nimbus_windows_bosh_jumpbox_ip))
+              SSH_TUNNEL_PRIVATE_KEY: ((nimbus_windows_bosh_jumpbox_ssh.private_key))
+              SSH_TUNNEL_USER: ((nimbus_windows_bosh_jumpbox_username))
+          - task: suffix-stemcell-version
+            file: bosh-windows-stemcell-builder-ci/ci/tasks/suffix-stemcell-version/task.yml
+            image: bosh-windows-stemcell-builder-ci-image
+            input_mapping: { stemcell: stembuild-linux-stemcell }
+            params:
+              VERSION_SUFFIX: wuts
+      - task: upload-stemcell-for-wuts
+        file: bosh-windows-stemcell-builder-ci/ci/tasks/upload-stemcell-to-director/task.yml
+        image: bosh-windows-stemcell-builder-ci-image
+        tags: [*worker_tag_windows]
+        input_mapping: { stemcell: suffixed-stemcell }
+        params: *vsphere_upload_params
+
+  - name: test-stembuild-linux-stemcell
+    serial: true
+    plan:
+      - in_parallel:
+          fail_fast: true
+          steps:
+            - get: bosh-windows-stemcell-builder-ci
+              tags: [*worker_tag]
+            - get: bosh-windows-stemcell-acceptance-tests
+              tags: [*worker_tag]
+            - get: bosh-windows-stemcell-builder-ci-image
+              tags: [*worker_tag]
+            - get: stemcell-builder
+              passed: [upload-stembuild-linux-stemcell]
+              tags: [*worker_tag]
+            - get: stembuild-untested-linux
+              passed: [upload-stembuild-linux-stemcell]
+            - get: stembuild-linux-stemcell
+              passed: [upload-stembuild-linux-stemcell]
+              trigger: true
+            - get: main-version
+              passed: [upload-stembuild-linux-stemcell]
+              tags: [*worker_tag]
+            - get: bosh-agent-release
+              passed: [upload-stembuild-linux-stemcell]
       - do:
           - task: run-bwats-stembuild-linux
             file: bosh-windows-stemcell-builder-ci/ci/tasks/run-bwats/task.yml
@@ -1340,35 +1395,41 @@ jobs:
 
   - name: wuts-stembuild-linux-stemcell
     serial: true
-    # Several large stemcell uploads at once fail on this director.
-    serial_groups: [vsphere-linux]
     plan:
       - in_parallel:
           fail_fast: true
           steps:
+            - get: bosh-windows-stemcell-builder-ci-image
+              tags: [*worker_tag]
             - get: bosh-windows-stemcell-builder-ci
               tags: [*worker_tag]
             - get: windows-utilities-release
             - get: stemcell-builder
-              passed: [create-stembuild-linux-stemcell]
+              passed: [upload-stembuild-linux-stemcell]
               tags: [*worker_tag]
             - get: stembuild-untested-linux
-              passed: [create-stembuild-linux-stemcell]
+              passed: [upload-stembuild-linux-stemcell]
             - get: stembuild-linux-stemcell
               trigger: true
-              passed: [create-stembuild-linux-stemcell]
+              passed: [upload-stembuild-linux-stemcell]
             - get: main-version
-              passed: [create-stembuild-linux-stemcell]
+              passed: [upload-stembuild-linux-stemcell]
               tags: [*worker_tag]
             - get: bosh-agent-release
-              passed: [create-stembuild-linux-stemcell]
+              passed: [upload-stembuild-linux-stemcell]
             - get: bosh-integration-registry-image
+      - task: suffix-stemcell-version
+        file: bosh-windows-stemcell-builder-ci/ci/tasks/suffix-stemcell-version/task.yml
+        image: bosh-windows-stemcell-builder-ci-image
+        input_mapping: { stemcell: stembuild-linux-stemcell }
+        params:
+          VERSION_SUFFIX: wuts
       - do:
           - task: run-wuts
             file: windows-utilities-release/ci/tasks/run-wuts/task.yml
             image: bosh-integration-registry-image
             tags: [*worker_tag_windows]
-            input_mapping: { stemcell: stembuild-linux-stemcell }
+            input_mapping: { stemcell: suffixed-stemcell }
             params:
               AZ: z1
               BOSH_CA_CERT: ((nimbus_windows_bosh_ca_cert.ca))
@@ -1477,17 +1538,16 @@ jobs:
         params:
           file: stembuild-built-stemcell/bosh-stemcell-*-vsphere-esxi-windows((BASE_OS_VERSION))-go_agent.tgz
 
-  - name: test-stembuild-windows-stemcell
+  - name: upload-stembuild-windows-stemcell
     serial: true
-    # Several large stemcell uploads at once fail on this director.
-    serial_groups: [vsphere-windows]
+    # The director disk has space for one stemcell upload at a time. The test jobs skip their own
+    # upload, because the stemcell version already exists.
+    serial_groups: [vsphere-stemcell-upload]
     plan:
       - in_parallel:
           fail_fast: true
           steps:
             - get: bosh-windows-stemcell-builder-ci
-              tags: [*worker_tag]
-            - get: bosh-windows-stemcell-acceptance-tests
               tags: [*worker_tag]
             - get: bosh-windows-stemcell-builder-ci-image
               tags: [*worker_tag]
@@ -1504,6 +1564,51 @@ jobs:
               tags: [*worker_tag]
             - get: bosh-agent-release
               passed: [create-stembuild-windows-stemcell]
+      - in_parallel:
+          - task: upload-stemcell-for-bwats
+            file: bosh-windows-stemcell-builder-ci/ci/tasks/upload-stemcell-to-director/task.yml
+            image: bosh-windows-stemcell-builder-ci-image
+            tags: [*worker_tag_windows]
+            input_mapping: { stemcell: stembuild-windows-stemcell }
+            params: *vsphere_upload_params
+          - task: suffix-stemcell-version
+            file: bosh-windows-stemcell-builder-ci/ci/tasks/suffix-stemcell-version/task.yml
+            image: bosh-windows-stemcell-builder-ci-image
+            input_mapping: { stemcell: stembuild-windows-stemcell }
+            params:
+              VERSION_SUFFIX: wuts
+      - task: upload-stemcell-for-wuts
+        file: bosh-windows-stemcell-builder-ci/ci/tasks/upload-stemcell-to-director/task.yml
+        image: bosh-windows-stemcell-builder-ci-image
+        tags: [*worker_tag_windows]
+        input_mapping: { stemcell: suffixed-stemcell }
+        params: *vsphere_upload_params
+
+  - name: test-stembuild-windows-stemcell
+    serial: true
+    plan:
+      - in_parallel:
+          fail_fast: true
+          steps:
+            - get: bosh-windows-stemcell-builder-ci
+              tags: [*worker_tag]
+            - get: bosh-windows-stemcell-acceptance-tests
+              tags: [*worker_tag]
+            - get: bosh-windows-stemcell-builder-ci-image
+              tags: [*worker_tag]
+            - get: stemcell-builder
+              passed: [upload-stembuild-windows-stemcell]
+              tags: [*worker_tag]
+            - get: stembuild-untested-windows
+              passed: [upload-stembuild-windows-stemcell]
+            - get: stembuild-windows-stemcell
+              passed: [upload-stembuild-windows-stemcell]
+              trigger: true
+            - get: main-version
+              passed: [upload-stembuild-windows-stemcell]
+              tags: [*worker_tag]
+            - get: bosh-agent-release
+              passed: [upload-stembuild-windows-stemcell]
       - do:
           - task: run-bwats-stembuild-windows
             file: bosh-windows-stemcell-builder-ci/ci/tasks/run-bwats/task.yml
@@ -1527,35 +1632,41 @@ jobs:
 
   - name: wuts-stembuild-windows-stemcell
     serial: true
-    # Several large stemcell uploads at once fail on this director.
-    serial_groups: [vsphere-windows]
     plan:
       - in_parallel:
           fail_fast: true
           steps:
+            - get: bosh-windows-stemcell-builder-ci-image
+              tags: [*worker_tag]
             - get: bosh-windows-stemcell-builder-ci
               tags: [*worker_tag]
             - get: windows-utilities-release
             - get: stemcell-builder
-              passed: [create-stembuild-windows-stemcell]
+              passed: [upload-stembuild-windows-stemcell]
               tags: [*worker_tag]
             - get: stembuild-untested-windows
-              passed: [create-stembuild-windows-stemcell]
+              passed: [upload-stembuild-windows-stemcell]
             - get: stembuild-windows-stemcell
               trigger: true
-              passed: [create-stembuild-windows-stemcell]
+              passed: [upload-stembuild-windows-stemcell]
             - get: main-version
-              passed: [create-stembuild-windows-stemcell]
+              passed: [upload-stembuild-windows-stemcell]
               tags: [*worker_tag]
             - get: bosh-agent-release
-              passed: [create-stembuild-windows-stemcell]
+              passed: [upload-stembuild-windows-stemcell]
             - get: bosh-integration-registry-image
+      - task: suffix-stemcell-version
+        file: bosh-windows-stemcell-builder-ci/ci/tasks/suffix-stemcell-version/task.yml
+        image: bosh-windows-stemcell-builder-ci-image
+        input_mapping: { stemcell: stembuild-windows-stemcell }
+        params:
+          VERSION_SUFFIX: wuts
       - do:
           - task: run-wuts
             file: windows-utilities-release/ci/tasks/run-wuts/task.yml
             image: bosh-integration-registry-image
             tags: [*worker_tag_windows]
-            input_mapping: { stemcell: stembuild-windows-stemcell }
+            input_mapping: { stemcell: suffixed-stemcell }
             params:
               AZ: z1
               BOSH_CA_CERT: ((nimbus_windows_bosh_ca_cert.ca))
