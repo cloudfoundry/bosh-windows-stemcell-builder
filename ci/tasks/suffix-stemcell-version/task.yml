@@ -1,0 +1,17 @@
+---
+platform: linux
+
+inputs:
+  - name: bosh-windows-stemcell-builder-ci
+  - name: stemcell
+
+outputs:
+  - name: suffixed-stemcell
+
+run:
+  path: bosh-windows-stemcell-builder-ci/ci/tasks/suffix-stemcell-version/run.sh
+
+params:
+  # Test jobs delete their stemcell from the director when they finish. Jobs that run at the same
+  # time on one director therefore need different versions of the same stemcell.
+  VERSION_SUFFIX:
