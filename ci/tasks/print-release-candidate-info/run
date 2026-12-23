@@ -3,19 +3,20 @@
 set -e
 
 MAIN_VERSION=$(cat main-version/number)
-AWS_VERSION=$(cat aws-build-number/number)
-AWS_GOVCLOUD_VERSION=$(cat aws-govcloud-build-number/number)
-AZURE_VERSION=$(cat azure-build-number/number)
-GCP_VERSION=$(cat gcp-build-number/number)
 
 echo "=== Release Candidate: ${MAIN_VERSION} ==="
 echo ""
 
 print_updates() {
-  local store=$1
-  local iaas=$2
-  local version=$3
+  local iaas=$1
+  local store="${iaas}-updates-store"
 
+  if [ ! -d "${iaas}-build-number" ]; then
+    return
+  fi
+
+  local version
+  version=$(cat "${iaas}-build-number/number")
   echo "=== ${iaas} (${version}) ==="
   local file="${store}/hotfix-logs/${MAIN_VERSION}/${iaas}-${version}-hotfixes.log"
   if [ -f "${file}" ]; then
@@ -26,7 +27,7 @@ print_updates() {
   echo ""
 }
 
-print_updates aws-updates-store          aws          "${AWS_VERSION}"
-print_updates aws-govcloud-updates-store aws-govcloud "${AWS_GOVCLOUD_VERSION}"
-print_updates azure-updates-store        azure        "${AZURE_VERSION}"
-print_updates gcp-updates-store          gcp          "${GCP_VERSION}"
+# Azure is released later, so its job runs this task with only the Azure inputs.
+for iaas in aws aws-govcloud azure gcp; do
+  print_updates "${iaas}"
+done
