@@ -1,0 +1,18 @@
+---
+platform: linux
+
+inputs:
+  - name: bosh-windows-stemcell-builder-ci
+  - name: stemcell
+
+run:
+  path: bosh-windows-stemcell-builder-ci/ci/tasks/upload-stemcell-to-director/run.sh
+
+params:
+  BOSH_CA_CERT:
+  BOSH_CLIENT:
+  BOSH_CLIENT_SECRET:
+  BOSH_ENVIRONMENT:
+  SSH_TUNNEL_IP:
+  SSH_TUNNEL_PRIVATE_KEY:
+  SSH_TUNNEL_USER:

@@ -5,6 +5,7 @@ inputs:
   - name: bosh-windows-stemcell-builder-ci
   - name: main-version
   - name: aws-build-number
+  - name: aws-govcloud-build-number
   - name: azure-build-number
   - name: gcp-build-number
   - name: aws-updates-store

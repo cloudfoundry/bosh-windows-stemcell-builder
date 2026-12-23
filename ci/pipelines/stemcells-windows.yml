@@ -41,10 +41,14 @@ groups:
       - publish-azure-offer
       - stembuild-windows
       - stembuild-linux
+      - integration-stembuild-windows
+      - integration-stembuild-linux
       - create-stembuild-linux-stemcell
+      - upload-stembuild-linux-stemcell
       - test-stembuild-linux-stemcell
       - wuts-stembuild-linux-stemcell
       - create-stembuild-windows-stemcell
+      - upload-stembuild-windows-stemcell
       - test-stembuild-windows-stemcell
       - wuts-stembuild-windows-stemcell
       - test-bosh-psmodules
@@ -75,10 +79,14 @@ groups:
     jobs:
       - stembuild-windows
       - stembuild-linux
+      - integration-stembuild-windows
+      - integration-stembuild-linux
       - create-stembuild-linux-stemcell
+      - upload-stembuild-linux-stemcell
       - test-stembuild-linux-stemcell
       - wuts-stembuild-linux-stemcell
       - create-stembuild-windows-stemcell
+      - upload-stembuild-windows-stemcell
       - test-stembuild-windows-stemcell
       - wuts-stembuild-windows-stemcell
   - name: promote
@@ -275,6 +283,17 @@ resources:
       password: ((github_public_repo_token))
       branch: *bosh_windows_stemcell_builder_semver_branch
       file: aws
+      initial_version: "((BASE_OS_VERSION)).1.0"
+  - name: aws-govcloud-build-number
+    type: semver
+    tags: [*worker_tag]
+    source:
+      driver: git
+      uri: https://github.com/cloudfoundry/bosh-windows-stemcell-builder.git
+      username: bosh-admin-bot
+      password: ((github_public_repo_token))
+      branch: *bosh_windows_stemcell_builder_semver_branch
+      file: aws-govcloud
       initial_version: "((BASE_OS_VERSION)).1.0"
   - name: azure-build-number
     type: semver
@@ -790,6 +809,11 @@ jobs:
         params:
           file: version/number
         tags: [*worker_tag]
+      - put: aws-govcloud-build-number
+        inputs: detect
+        params:
+          file: version/number
+        tags: [*worker_tag]
       - put: gcp-build-number
         inputs: detect
         params:
@@ -884,7 +908,6 @@ jobs:
               tags: [*worker_tag]
             - get: bosh-agent-release
               passed: [build]
-            - get: ovftool
             - get: blobstore-dav-cli
             - get: blobstore-s3-cli
             - get: blobstore-gcs-cli
@@ -910,27 +933,63 @@ jobs:
             - task: unit-test
               file: bosh-windows-stemcell-builder-ci/ci/tasks/test-units-stembuild-windows/task.yml
               tags: [*worker_tag_windows]
-            - task: setup-integration-test-vm
-              tags: [*worker_tag_windows]
-              file: bosh-windows-stemcell-builder-ci/ci/tasks/setup-integration-test-vm/task.yml
-              image: bosh-windows-stemcell-builder-ci-image
-              params:
-                VCENTER_ADMIN_CREDENTIAL_URL: ((nimbus_windows_auth_url))
-                OS_LINE: *windows_os_line
-                BASE_VM_IPATH: /dc0/vm/windows-stemcell-ci/stembuild-base-vm-2019
-                CLONE_DATASTORE: ((nimbus_windows_ds))
-                CLONE_RESOURCE_POOL: /dc0/host/concourse_cluster/Resources
-                CLONE_FOLDER: /dc0/vm/windows-stemcell-ci
-                CLONE_PREFIX: windows-stembuild-integration
-                VM_CUSTOMIZATION_NAME: Windows-Stemcell-Base-2019
-                VM_ORG_NAME: Broadcom
-                VM_USERNAME: Tanzu Platform
       - task: generate-deps-file
         file: bosh-windows-stemcell-builder-ci/ci/tasks/generate-deps-file/task.yml
         image: bosh-windows-stemcell-builder-ci-image
       - task: zip-files
         file: bosh-windows-stemcell-builder-ci/ci/tasks/zip-files/task.yml
         image: bosh-windows-stemcell-builder-ci-image
+      - task: build
+        tags: [*worker_tag_windows]
+        file: bosh-windows-stemcell-builder-ci/ci/tasks/build-stembuild-windows/task.yml
+        params:
+          STEMCELL_AUTOMATION_ZIP: zip-file/StemcellAutomation-*.zip
+      - put: stembuild-untested-windows
+        params:
+          file: output/stembuild-windows-x86_64-*.exe
+
+  - name: integration-stembuild-windows
+    serial: true
+    plan:
+      - in_parallel:
+          fail_fast: true
+          steps:
+            - get: bosh-windows-stemcell-builder-ci
+              tags: [*worker_tag]
+            - get: bosh-windows-stemcell-builder-ci-image
+              tags: [*worker_tag]
+            - get: stemcell-builder
+              passed: [stembuild-windows]
+              tags: [*worker_tag]
+            - get: version
+              resource: stembuild-windows-build-number
+              passed: [stembuild-windows]
+              trigger: true
+              tags: [*worker_tag]
+            - get: main-version
+              passed: [stembuild-windows]
+              tags: [*worker_tag]
+            - get: bosh-agent-release
+              passed: [stembuild-windows]
+            - get: stembuild-untested-windows
+              passed: [stembuild-windows]
+              params:
+                skip_download: true
+      - task: setup-integration-test-vm
+        tags: [*worker_tag_windows]
+        file: bosh-windows-stemcell-builder-ci/ci/tasks/setup-integration-test-vm/task.yml
+        image: bosh-windows-stemcell-builder-ci-image
+        params:
+          VCENTER_ADMIN_CREDENTIAL_URL: ((nimbus_windows_auth_url))
+          OS_LINE: *windows_os_line
+          BASE_VM_IPATH: /dc0/vm/windows-stemcell-ci/stembuild-base-vm-2019
+          CLONE_DATASTORE: ((nimbus_windows_ds))
+          CLONE_RESOURCE_POOL: /dc0/host/concourse_cluster/Resources
+          CLONE_FOLDER: /dc0/vm/windows-stemcell-ci
+          CLONE_PREFIX: windows-stembuild-integration
+          VM_CUSTOMIZATION_NAME: Windows-Stemcell-Base-2019
+          VM_ORG_NAME: Broadcom
+          VM_USERNAME: Tanzu Platform
       - load_var: integration-vm-name
         file: integration-vm-name/name
         format: trim
@@ -972,14 +1031,6 @@ jobs:
           PACKAGE_TEST_VM_NAME: stembuild-integration-base-vm-2019
           OS_LINE: *windows_os_line
           TARGET_VM_IP: ((.:integration-vm-ip))
-      - task: build
-        tags: [*worker_tag_windows]
-        file: bosh-windows-stemcell-builder-ci/ci/tasks/build-stembuild-windows/task.yml
-        params:
-          STEMCELL_AUTOMATION_ZIP: zip-file/StemcellAutomation-*.zip
-      - put: stembuild-untested-windows
-        params:
-          file: output/stembuild-windows-x86_64-*.exe
     ensure:
       do:
         - task: delete-integration-test-vm
@@ -1041,27 +1092,64 @@ jobs:
             - task: unit-test
               file: bosh-windows-stemcell-builder-ci/ci/tasks/test-units-stembuild-linux/task.yml
               image: bosh-windows-stemcell-builder-ci-image
-            - task: setup-integration-test-vm
-              file: bosh-windows-stemcell-builder-ci/ci/tasks/setup-integration-test-vm/task.yml
-              image: bosh-windows-stemcell-builder-ci-image
-              tags: [*worker_tag_windows]
-              params:
-                VCENTER_ADMIN_CREDENTIAL_URL: ((nimbus_windows_auth_url))
-                OS_LINE: *windows_os_line
-                BASE_VM_IPATH: /dc0/vm/windows-stemcell-ci/stembuild-base-vm-2019
-                CLONE_DATASTORE: ((nimbus_windows_ds))
-                CLONE_RESOURCE_POOL: /dc0/host/concourse_cluster/Resources
-                CLONE_FOLDER: /dc0/vm/windows-stemcell-ci
-                CLONE_PREFIX: linux-stembuild-integration
-                VM_CUSTOMIZATION_NAME: Windows-Stemcell-Base-2019
-                VM_ORG_NAME: Broadcom
-                VM_USERNAME: Tanzu Platform
       - task: generate-deps-file
         file: bosh-windows-stemcell-builder-ci/ci/tasks/generate-deps-file/task.yml
         image: bosh-windows-stemcell-builder-ci-image
       - task: zip-files
         file: bosh-windows-stemcell-builder-ci/ci/tasks/zip-files/task.yml
         image: bosh-windows-stemcell-builder-ci-image
+      - task: build
+        file: bosh-windows-stemcell-builder-ci/ci/tasks/build-stembuild-linux/task.yml
+        image: bosh-windows-stemcell-builder-ci-image
+        params:
+          STEMCELL_AUTOMATION_ZIP: zip-file/StemcellAutomation-*.zip
+      - put: stembuild-untested-linux
+        params:
+          file: output/stembuild-linux-x86_64-*
+
+  - name: integration-stembuild-linux
+    serial: true
+    plan:
+      - in_parallel:
+          fail_fast: true
+          steps:
+            - get: bosh-windows-stemcell-builder-ci
+              tags: [*worker_tag]
+            - get: bosh-windows-stemcell-builder-ci-image
+              tags: [*worker_tag]
+            - get: stemcell-builder
+              passed: [stembuild-linux]
+              tags: [*worker_tag]
+            - get: version
+              resource: stembuild-linux-build-number
+              passed: [stembuild-linux]
+              trigger: true
+              tags: [*worker_tag]
+            - get: main-version
+              passed: [stembuild-linux]
+              tags: [*worker_tag]
+            - get: bosh-agent-release
+              passed: [stembuild-linux]
+            - get: stembuild-untested-linux
+              passed: [stembuild-linux]
+              params:
+                skip_download: true
+            - get: ovftool
+      - task: setup-integration-test-vm
+        file: bosh-windows-stemcell-builder-ci/ci/tasks/setup-integration-test-vm/task.yml
+        image: bosh-windows-stemcell-builder-ci-image
+        tags: [*worker_tag_windows]
+        params:
+          VCENTER_ADMIN_CREDENTIAL_URL: ((nimbus_windows_auth_url))
+          OS_LINE: *windows_os_line
+          BASE_VM_IPATH: /dc0/vm/windows-stemcell-ci/stembuild-base-vm-2019
+          CLONE_DATASTORE: ((nimbus_windows_ds))
+          CLONE_RESOURCE_POOL: /dc0/host/concourse_cluster/Resources
+          CLONE_FOLDER: /dc0/vm/windows-stemcell-ci
+          CLONE_PREFIX: linux-stembuild-integration
+          VM_CUSTOMIZATION_NAME: Windows-Stemcell-Base-2019
+          VM_ORG_NAME: Broadcom
+          VM_USERNAME: Tanzu Platform
       - load_var: integration-vm-name
         file: integration-vm-name/name
         format: trim
@@ -1104,14 +1192,6 @@ jobs:
           PACKAGE_TEST_VM_NAME: stembuild-integration-base-vm-2019
           OS_LINE: *windows_os_line
           TARGET_VM_IP: ((.:integration-vm-ip))
-      - task: build
-        file: bosh-windows-stemcell-builder-ci/ci/tasks/build-stembuild-linux/task.yml
-        image: bosh-windows-stemcell-builder-ci-image
-        params:
-          STEMCELL_AUTOMATION_ZIP: zip-file/StemcellAutomation-*.zip
-      - put: stembuild-untested-linux
-        params:
-          file: output/stembuild-linux-x86_64-*
     ensure:
       do:
         - task: delete-integration-test-vm
@@ -1214,16 +1294,16 @@ jobs:
         params:
           file: stembuild-built-stemcell/bosh-stemcell-*-vsphere-esxi-windows((BASE_OS_VERSION))-go_agent.tgz
 
-  - name: test-stembuild-linux-stemcell
+  - name: upload-stembuild-linux-stemcell
     serial: true
-    serial_groups: [vsphere]
+    # The director disk has space for one stemcell upload at a time. The test jobs skip their own
+    # upload, because the stemcell version already exists.
+    serial_groups: [vsphere-stemcell-upload]
     plan:
       - in_parallel:
           fail_fast: true
           steps:
             - get: bosh-windows-stemcell-builder-ci
-              tags: [*worker_tag]
-            - get: bosh-windows-stemcell-acceptance-tests
               tags: [*worker_tag]
             - get: bosh-windows-stemcell-builder-ci-image
               tags: [*worker_tag]
@@ -1240,6 +1320,58 @@ jobs:
               tags: [*worker_tag]
             - get: bosh-agent-release
               passed: [create-stembuild-linux-stemcell]
+      - in_parallel:
+          - task: upload-stemcell-for-bwats
+            file: bosh-windows-stemcell-builder-ci/ci/tasks/upload-stemcell-to-director/task.yml
+            image: bosh-windows-stemcell-builder-ci-image
+            tags: [*worker_tag_windows]
+            input_mapping: { stemcell: stembuild-linux-stemcell }
+            params: &vsphere_upload_params
+              BOSH_CA_CERT: ((nimbus_windows_bosh_ca_cert.ca))
+              BOSH_CLIENT: ((nimbus_windows_bosh_client.username))
+              BOSH_CLIENT_SECRET: ((nimbus_windows_bosh_client.password))
+              BOSH_ENVIRONMENT: ((nimbus_windows_bosh_environment))
+              SSH_TUNNEL_IP: ((nimbus_windows_bosh_jumpbox_ip))
+              SSH_TUNNEL_PRIVATE_KEY: ((nimbus_windows_bosh_jumpbox_ssh.private_key))
+              SSH_TUNNEL_USER: ((nimbus_windows_bosh_jumpbox_username))
+          - task: suffix-stemcell-version
+            file: bosh-windows-stemcell-builder-ci/ci/tasks/suffix-stemcell-version/task.yml
+            image: bosh-windows-stemcell-builder-ci-image
+            input_mapping: { stemcell: stembuild-linux-stemcell }
+            params:
+              VERSION_SUFFIX: wuts
+      - task: upload-stemcell-for-wuts
+        file: bosh-windows-stemcell-builder-ci/ci/tasks/upload-stemcell-to-director/task.yml
+        image: bosh-windows-stemcell-builder-ci-image
+        tags: [*worker_tag_windows]
+        input_mapping: { stemcell: suffixed-stemcell }
+        params: *vsphere_upload_params
+
+  - name: test-stembuild-linux-stemcell
+    serial: true
+    plan:
+      - in_parallel:
+          fail_fast: true
+          steps:
+            - get: bosh-windows-stemcell-builder-ci
+              tags: [*worker_tag]
+            - get: bosh-windows-stemcell-acceptance-tests
+              tags: [*worker_tag]
+            - get: bosh-windows-stemcell-builder-ci-image
+              tags: [*worker_tag]
+            - get: stemcell-builder
+              passed: [upload-stembuild-linux-stemcell]
+              tags: [*worker_tag]
+            - get: stembuild-untested-linux
+              passed: [upload-stembuild-linux-stemcell]
+            - get: stembuild-linux-stemcell
+              passed: [upload-stembuild-linux-stemcell]
+              trigger: true
+            - get: main-version
+              passed: [upload-stembuild-linux-stemcell]
+              tags: [*worker_tag]
+            - get: bosh-agent-release
+              passed: [upload-stembuild-linux-stemcell]
       - do:
           - task: run-bwats-stembuild-linux
             file: bosh-windows-stemcell-builder-ci/ci/tasks/run-bwats/task.yml
@@ -1263,34 +1395,41 @@ jobs:
 
   - name: wuts-stembuild-linux-stemcell
     serial: true
-    serial_groups: [vsphere]
     plan:
       - in_parallel:
           fail_fast: true
           steps:
+            - get: bosh-windows-stemcell-builder-ci-image
+              tags: [*worker_tag]
             - get: bosh-windows-stemcell-builder-ci
               tags: [*worker_tag]
             - get: windows-utilities-release
             - get: stemcell-builder
-              passed: [test-stembuild-linux-stemcell]
+              passed: [upload-stembuild-linux-stemcell]
               tags: [*worker_tag]
             - get: stembuild-untested-linux
-              passed: [test-stembuild-linux-stemcell]
+              passed: [upload-stembuild-linux-stemcell]
             - get: stembuild-linux-stemcell
               trigger: true
-              passed: [test-stembuild-linux-stemcell]
+              passed: [upload-stembuild-linux-stemcell]
             - get: main-version
-              passed: [test-stembuild-linux-stemcell]
+              passed: [upload-stembuild-linux-stemcell]
               tags: [*worker_tag]
             - get: bosh-agent-release
-              passed: [test-stembuild-linux-stemcell]
+              passed: [upload-stembuild-linux-stemcell]
             - get: bosh-integration-registry-image
+      - task: suffix-stemcell-version
+        file: bosh-windows-stemcell-builder-ci/ci/tasks/suffix-stemcell-version/task.yml
+        image: bosh-windows-stemcell-builder-ci-image
+        input_mapping: { stemcell: stembuild-linux-stemcell }
+        params:
+          VERSION_SUFFIX: wuts
       - do:
           - task: run-wuts
             file: windows-utilities-release/ci/tasks/run-wuts/task.yml
             image: bosh-integration-registry-image
             tags: [*worker_tag_windows]
-            input_mapping: { stemcell: stembuild-linux-stemcell }
+            input_mapping: { stemcell: suffixed-stemcell }
             params:
               AZ: z1
               BOSH_CA_CERT: ((nimbus_windows_bosh_ca_cert.ca))
@@ -1399,16 +1538,16 @@ jobs:
         params:
           file: stembuild-built-stemcell/bosh-stemcell-*-vsphere-esxi-windows((BASE_OS_VERSION))-go_agent.tgz
 
-  - name: test-stembuild-windows-stemcell
+  - name: upload-stembuild-windows-stemcell
     serial: true
-    serial_groups: [vsphere]
+    # The director disk has space for one stemcell upload at a time. The test jobs skip their own
+    # upload, because the stemcell version already exists.
+    serial_groups: [vsphere-stemcell-upload]
     plan:
       - in_parallel:
           fail_fast: true
           steps:
             - get: bosh-windows-stemcell-builder-ci
-              tags: [*worker_tag]
-            - get: bosh-windows-stemcell-acceptance-tests
               tags: [*worker_tag]
             - get: bosh-windows-stemcell-builder-ci-image
               tags: [*worker_tag]
@@ -1425,6 +1564,51 @@ jobs:
               tags: [*worker_tag]
             - get: bosh-agent-release
               passed: [create-stembuild-windows-stemcell]
+      - in_parallel:
+          - task: upload-stemcell-for-bwats
+            file: bosh-windows-stemcell-builder-ci/ci/tasks/upload-stemcell-to-director/task.yml
+            image: bosh-windows-stemcell-builder-ci-image
+            tags: [*worker_tag_windows]
+            input_mapping: { stemcell: stembuild-windows-stemcell }
+            params: *vsphere_upload_params
+          - task: suffix-stemcell-version
+            file: bosh-windows-stemcell-builder-ci/ci/tasks/suffix-stemcell-version/task.yml
+            image: bosh-windows-stemcell-builder-ci-image
+            input_mapping: { stemcell: stembuild-windows-stemcell }
+            params:
+              VERSION_SUFFIX: wuts
+      - task: upload-stemcell-for-wuts
+        file: bosh-windows-stemcell-builder-ci/ci/tasks/upload-stemcell-to-director/task.yml
+        image: bosh-windows-stemcell-builder-ci-image
+        tags: [*worker_tag_windows]
+        input_mapping: { stemcell: suffixed-stemcell }
+        params: *vsphere_upload_params
+
+  - name: test-stembuild-windows-stemcell
+    serial: true
+    plan:
+      - in_parallel:
+          fail_fast: true
+          steps:
+            - get: bosh-windows-stemcell-builder-ci
+              tags: [*worker_tag]
+            - get: bosh-windows-stemcell-acceptance-tests
+              tags: [*worker_tag]
+            - get: bosh-windows-stemcell-builder-ci-image
+              tags: [*worker_tag]
+            - get: stemcell-builder
+              passed: [upload-stembuild-windows-stemcell]
+              tags: [*worker_tag]
+            - get: stembuild-untested-windows
+              passed: [upload-stembuild-windows-stemcell]
+            - get: stembuild-windows-stemcell
+              passed: [upload-stembuild-windows-stemcell]
+              trigger: true
+            - get: main-version
+              passed: [upload-stembuild-windows-stemcell]
+              tags: [*worker_tag]
+            - get: bosh-agent-release
+              passed: [upload-stembuild-windows-stemcell]
       - do:
           - task: run-bwats-stembuild-windows
             file: bosh-windows-stemcell-builder-ci/ci/tasks/run-bwats/task.yml
@@ -1448,34 +1632,41 @@ jobs:
 
   - name: wuts-stembuild-windows-stemcell
     serial: true
-    serial_groups: [vsphere]
     plan:
       - in_parallel:
           fail_fast: true
           steps:
+            - get: bosh-windows-stemcell-builder-ci-image
+              tags: [*worker_tag]
             - get: bosh-windows-stemcell-builder-ci
               tags: [*worker_tag]
             - get: windows-utilities-release
             - get: stemcell-builder
-              passed: [test-stembuild-windows-stemcell]
+              passed: [upload-stembuild-windows-stemcell]
               tags: [*worker_tag]
             - get: stembuild-untested-windows
-              passed: [test-stembuild-windows-stemcell]
+              passed: [upload-stembuild-windows-stemcell]
             - get: stembuild-windows-stemcell
               trigger: true
-              passed: [test-stembuild-windows-stemcell]
+              passed: [upload-stembuild-windows-stemcell]
             - get: main-version
-              passed: [test-stembuild-windows-stemcell]
+              passed: [upload-stembuild-windows-stemcell]
               tags: [*worker_tag]
             - get: bosh-agent-release
-              passed: [test-stembuild-windows-stemcell]
+              passed: [upload-stembuild-windows-stemcell]
             - get: bosh-integration-registry-image
+      - task: suffix-stemcell-version
+        file: bosh-windows-stemcell-builder-ci/ci/tasks/suffix-stemcell-version/task.yml
+        image: bosh-windows-stemcell-builder-ci-image
+        input_mapping: { stemcell: stembuild-windows-stemcell }
+        params:
+          VERSION_SUFFIX: wuts
       - do:
           - task: run-wuts
             file: windows-utilities-release/ci/tasks/run-wuts/task.yml
             image: bosh-integration-registry-image
             tags: [*worker_tag_windows]
-            input_mapping: { stemcell: stembuild-windows-stemcell }
+            input_mapping: { stemcell: suffixed-stemcell }
             params:
               AZ: z1
               BOSH_CA_CERT: ((nimbus_windows_bosh_ca_cert.ca))
@@ -1660,36 +1851,44 @@ jobs:
       - in_parallel:
           fail_fast: true
           steps:
+            - get: bosh-windows-stemcell-builder-ci-image
+              tags: [*worker_tag]
             - get: bosh-windows-stemcell-builder-ci
               tags: [*worker_tag]
             - get: windows-utilities-release
             - get: bosh-windows-stemcell
               tags: [*worker_tag]
-              resource: aws-tested
-              passed: [test-aws]
+              resource: aws-untested
+              passed: [create-aws]
               trigger: true
             - get: stemcell-builder
-              passed: [test-aws]
+              passed: [create-aws]
               tags: [*worker_tag]
             - get: main-version
-              passed: [test-aws]
+              passed: [create-aws]
               tags: [*worker_tag]
             - get: packer-output-ami
-              passed: [test-aws]
+              passed: [create-aws]
             - get: aws-build-number
-              passed: [test-aws]
+              passed: [create-aws]
               tags: [*worker_tag]
             - get: bosh-agent-release
-              passed: [test-aws]
+              passed: [create-aws]
             - get: bosh-integration-registry-image
             - get: aws-updates-store
-              passed: [test-aws]
+              passed: [create-aws]
               tags: [*worker_tag]
+      - task: suffix-stemcell-version
+        file: bosh-windows-stemcell-builder-ci/ci/tasks/suffix-stemcell-version/task.yml
+        image: bosh-windows-stemcell-builder-ci-image
+        input_mapping: { stemcell: bosh-windows-stemcell }
+        params:
+          VERSION_SUFFIX: wuts
       - do:
           - task: run-wuts
             file: windows-utilities-release/ci/tasks/run-wuts/task.yml
             image: bosh-integration-registry-image
-            input_mapping: { stemcell: bosh-windows-stemcell }
+            input_mapping: { stemcell: suffixed-stemcell }
             params:
               AZ: z1
               BOSH_CA_CERT: ((iaas_directors_aws-director_bosh_ca_cert.ca))
@@ -1715,23 +1914,23 @@ jobs:
             - get: bosh-windows-stemcell-builder-ci-image
               tags: [*worker_tag]
             - get: stemcell-builder
-              passed: [wuts-aws]
+              passed: [build]
               tags: [*worker_tag]
             - get: base-amis
               resource: base-govcloud-ami
               passed: [build]
             - get: version
-              passed: [wuts-aws]
-              resource: aws-build-number
+              passed: [build]
+              resource: aws-govcloud-build-number
               trigger: true
               tags: [*worker_tag]
             - get: main-version
-              passed: [wuts-aws]
+              passed: [build]
               tags: [*worker_tag]
             - get: sshd
               resource: openssh-release
             - get: bosh-agent-release
-              passed: [wuts-aws]
+              passed: [build]
             - get: blobstore-dav-cli
             - get: blobstore-s3-cli
             - get: blobstore-gcs-cli
@@ -1741,6 +1940,12 @@ jobs:
       - task: lgpo-binary
         file: bosh-windows-stemcell-builder-ci/ci/tasks/lgpo-binary/task.yml
         image: bosh-windows-stemcell-builder-ci-image
+      - put: version
+        inputs: detect
+        resource: aws-govcloud-build-number
+        params:
+          pre: build
+        tags: [*worker_tag]
       - task: build-agent-zip
         file: bosh-windows-stemcell-builder-ci/ci/tasks/build-agent-zip/task.yml
         image: bosh-windows-stemcell-builder-ci-image
@@ -1816,7 +2021,7 @@ jobs:
               passed: [create-aws-govcloud]
               tags: [*worker_tag]
             - get: version
-              resource: aws-build-number
+              resource: aws-govcloud-build-number
               passed: [create-aws-govcloud]
               trigger: true
               tags: [*worker_tag]
@@ -1857,35 +2062,43 @@ jobs:
       - in_parallel:
           fail_fast: true
           steps:
+            - get: bosh-windows-stemcell-builder-ci-image
+              tags: [*worker_tag]
             - get: bosh-windows-stemcell-builder-ci
               tags: [*worker_tag]
             - get: windows-utilities-release
             - get: bosh-windows-stemcell
-              resource: aws-govcloud-tested
-              passed: [test-aws-govcloud]
+              resource: aws-govcloud-untested
+              passed: [create-aws-govcloud]
               trigger: true
             - get: stemcell-builder
-              passed: [test-aws-govcloud]
+              passed: [create-aws-govcloud]
               tags: [*worker_tag]
             - get: main-version
-              passed: [test-aws-govcloud]
+              passed: [create-aws-govcloud]
               tags: [*worker_tag]
             - get: packer-output-govcloud-ami
-              passed: [test-aws-govcloud]
-            - get: aws-build-number
-              passed: [test-aws-govcloud]
+              passed: [create-aws-govcloud]
+            - get: aws-govcloud-build-number
+              passed: [create-aws-govcloud]
               tags: [*worker_tag]
             - get: bosh-agent-release
-              passed: [test-aws-govcloud]
+              passed: [create-aws-govcloud]
             - get: bosh-integration-registry-image
             - get: aws-govcloud-updates-store
-              passed: [test-aws-govcloud]
+              passed: [create-aws-govcloud]
               tags: [*worker_tag]
+      - task: suffix-stemcell-version
+        file: bosh-windows-stemcell-builder-ci/ci/tasks/suffix-stemcell-version/task.yml
+        image: bosh-windows-stemcell-builder-ci-image
+        input_mapping: { stemcell: bosh-windows-stemcell }
+        params:
+          VERSION_SUFFIX: wuts
       - do:
           - task: run-wuts
             file: windows-utilities-release/ci/tasks/run-wuts/task.yml
             image: bosh-integration-registry-image
-            input_mapping: { stemcell: bosh-windows-stemcell }
+            input_mapping: { stemcell: suffixed-stemcell }
             params:
               AZ: z1
               BOSH_CA_CERT: ((iaas_directors_aws-govcloud-director_bosh_ca_cert.ca))
@@ -2279,33 +2492,41 @@ jobs:
       - in_parallel:
           fail_fast: true
           steps:
+            - get: bosh-windows-stemcell-builder-ci-image
+              tags: [*worker_tag]
             - get: bosh-windows-stemcell-builder-ci
             - get: windows-utilities-release
             - get: bosh-windows-stemcell
-              resource: gcp-tested
-              passed: [test-gcp]
+              resource: gcp-untested
+              passed: [create-gcp]
               trigger: true
             - get: stemcell-builder
-              passed: [test-gcp]
+              passed: [create-gcp]
               tags: [*worker_tag]
             - get: main-version
-              passed: [test-gcp]
+              passed: [create-gcp]
               tags: [*worker_tag]
             - get: bosh-agent-release
-              passed: [test-gcp]
+              passed: [create-gcp]
             - get: bosh-integration-registry-image
             - get: gcp-updates-store
-              passed: [test-gcp]
+              passed: [create-gcp]
               tags: [*worker_tag]
             - get: gcp-build-number
-              passed: [test-gcp]
+              passed: [create-gcp]
               tags: [*worker_tag]
+      - task: suffix-stemcell-version
+        file: bosh-windows-stemcell-builder-ci/ci/tasks/suffix-stemcell-version/task.yml
+        image: bosh-windows-stemcell-builder-ci-image
+        input_mapping: { stemcell: bosh-windows-stemcell }
+        params:
+          VERSION_SUFFIX: wuts
       - do:
           - task: run-wuts
             tags: [*worker_tag_internal]
             file: windows-utilities-release/ci/tasks/run-wuts/task.yml
             image: bosh-integration-registry-image
-            input_mapping: { stemcell: bosh-windows-stemcell }
+            input_mapping: { stemcell: suffixed-stemcell }
             params:
               AZ: z1
               BOSH_CA_CERT: ((iaas_directors_labs-gcp-director_bosh_ca_cert.ca))
@@ -2329,13 +2550,13 @@ jobs:
             - get: bosh-windows-stemcell-builder-ci-image
               tags: [*worker_tag]
             - get: aws-tested
-              passed: [wuts-aws]
+              passed: [test-aws]
               trigger: true
             - get: aws-govcloud-tested
-              passed: [wuts-aws-govcloud]
+              passed: [test-aws-govcloud]
               trigger: true
             - get: gcp-tested
-              passed: [wuts-gcp]
+              passed: [test-gcp]
               trigger: true
             - get: azure-tested
               passed: [wuts-azure]
@@ -2348,44 +2569,88 @@ jobs:
             - get: stemcell-builder
               tags: [*worker_tag]
               passed:
-                - wuts-gcp
-                - wuts-aws-govcloud # implies => aws-build-number
+                - integration-stembuild-linux
+                - integration-stembuild-windows
+                - test-aws
+                - wuts-aws
+                - test-aws-govcloud
+                - wuts-aws-govcloud
                 - wuts-azure
+                - test-gcp
+                - wuts-gcp
+                - test-stembuild-linux-stemcell
                 - wuts-stembuild-linux-stemcell
+                - test-stembuild-windows-stemcell
                 - wuts-stembuild-windows-stemcell
             - get: stembuild-untested-linux
-              passed: [wuts-stembuild-linux-stemcell]
+              passed:
+                - integration-stembuild-linux
+                - test-stembuild-linux-stemcell
+                - wuts-stembuild-linux-stemcell
             - get: stembuild-linux-stemcell
-              passed: [wuts-stembuild-linux-stemcell]
+              passed:
+                - test-stembuild-linux-stemcell
+                - wuts-stembuild-linux-stemcell
               trigger: true
             - get: stembuild-untested-windows
-              passed: [wuts-stembuild-windows-stemcell]
+              passed:
+                - integration-stembuild-windows
+                - test-stembuild-windows-stemcell
+                - wuts-stembuild-windows-stemcell
               trigger: true
             - get: main-version
               passed:
+                - integration-stembuild-linux
+                - integration-stembuild-windows
+                - test-aws
                 - wuts-aws
+                - test-aws-govcloud
                 - wuts-aws-govcloud
                 - wuts-azure
+                - test-gcp
                 - wuts-gcp
+                - test-stembuild-linux-stemcell
                 - wuts-stembuild-linux-stemcell
+                - test-stembuild-windows-stemcell
                 - wuts-stembuild-windows-stemcell
               tags: [*worker_tag]
             - get: packer-output-ami
-              passed: [wuts-aws]
+              passed:
+                - test-aws
+                - wuts-aws
             - get: packer-output-govcloud-ami
-              passed: [wuts-aws-govcloud]
+              passed:
+                - test-aws-govcloud
+                - wuts-aws-govcloud
             - get: aws-build-number
-              passed: [wuts-aws-govcloud] # implies => aws-build-number
+              passed:
+                - test-aws
+                - wuts-aws
+              tags: [*worker_tag]
+            - get: aws-govcloud-build-number
+              passed:
+                - test-aws-govcloud
+                - wuts-aws-govcloud
               tags: [*worker_tag]
             - get: gcp-build-number
-              passed: [wuts-gcp]
+              passed:
+                - test-gcp
+                - wuts-gcp
               tags: [*worker_tag]
             - get: bosh-agent-release
               passed:
-                - wuts-gcp
-                - wuts-aws-govcloud # implies => aws-build-number
+                - integration-stembuild-linux
+                - integration-stembuild-windows
+                - test-aws
+                - wuts-aws
+                - test-aws-govcloud
+                - wuts-aws-govcloud
                 - wuts-azure
+                - test-gcp
+                - wuts-gcp
+                - test-stembuild-linux-stemcell
                 - wuts-stembuild-linux-stemcell
+                - test-stembuild-windows-stemcell
                 - wuts-stembuild-windows-stemcell
             - get: aws-updates-store
               passed: [wuts-aws]
@@ -2442,6 +2707,9 @@ jobs:
               passed: [print-release-candidate-info]
             - get: packer-output-govcloud-ami
               passed: [print-release-candidate-info]
+            - get: aws-govcloud-build-number
+              passed: [print-release-candidate-info]
+              tags: [*worker_tag]
             - get: aws-build-number
               passed: [print-release-candidate-info]
               tags: [*worker_tag]
@@ -2474,6 +2742,9 @@ jobs:
               resource: main-version
               passed: [promote]
               tags: [*worker_tag]
+            - get: aws-govcloud-build-number
+              passed: [promote]
+              tags: [*worker_tag]
             - get: aws-build-number
               passed: [promote]
               trigger: true
@@ -2504,7 +2775,7 @@ jobs:
       - task: copy-govcloud-stemcells
         timeout: 1h30m
         attempts: 3
-        input_mapping: { version: aws-build-number, default-stemcell: aws-govcloud-tested, amis: govcloud-ami }
+        input_mapping: { version: aws-govcloud-build-number, default-stemcell: aws-govcloud-tested, amis: govcloud-ami }
         output_mapping: { copied-regional-stemcells: aws-govcloud-stemcells }
         file: bosh-windows-stemcell-builder-ci/ci/tasks/copy-aws-stemcell/task.yml
         image: bosh-windows-stemcell-builder-ci-image
