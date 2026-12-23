@@ -2558,14 +2558,6 @@ jobs:
             - get: gcp-tested
               passed: [test-gcp]
               trigger: true
-            - get: azure-tested
-              passed: [wuts-azure]
-              trigger: true
-            - get: azure-base-vhd-uri
-              passed: [wuts-azure]
-            - get: azure-build-number
-              passed: [wuts-azure]
-              tags: [*worker_tag]
             - get: stemcell-builder
               tags: [*worker_tag]
               passed:
@@ -2575,7 +2567,6 @@ jobs:
                 - wuts-aws
                 - test-aws-govcloud
                 - wuts-aws-govcloud
-                - wuts-azure
                 - test-gcp
                 - wuts-gcp
                 - test-stembuild-linux-stemcell
@@ -2606,7 +2597,6 @@ jobs:
                 - wuts-aws
                 - test-aws-govcloud
                 - wuts-aws-govcloud
-                - wuts-azure
                 - test-gcp
                 - wuts-gcp
                 - test-stembuild-linux-stemcell
@@ -2645,7 +2635,6 @@ jobs:
                 - wuts-aws
                 - test-aws-govcloud
                 - wuts-aws-govcloud
-                - wuts-azure
                 - test-gcp
                 - wuts-gcp
                 - test-stembuild-linux-stemcell
@@ -2657,9 +2646,6 @@ jobs:
               tags: [*worker_tag]
             - get: aws-govcloud-updates-store
               passed: [wuts-aws-govcloud]
-              tags: [*worker_tag]
-            - get: azure-updates-store
-              passed: [wuts-azure]
               tags: [*worker_tag]
             - get: gcp-updates-store
               passed: [wuts-gcp]
@@ -2684,13 +2670,6 @@ jobs:
               passed: [print-release-candidate-info]
             - get: gcp-tested
               passed: [print-release-candidate-info]
-            - get: azure-tested
-              passed: [print-release-candidate-info]
-            - get: azure-base-vhd-uri
-              passed: [print-release-candidate-info]
-            - get: azure-build-number
-              passed: [print-release-candidate-info]
-              tags: [*worker_tag]
             - get: stemcell-builder
               tags: [*worker_tag]
               passed: [print-release-candidate-info]
@@ -2907,20 +2886,31 @@ jobs:
             - get: bosh-windows-stemcell-builder-ci-image
               tags: [*worker_tag]
             - get: stemcell-builder
-              passed: [promote]
+              passed:
+                - promote
+                - wuts-azure
               tags: [*worker_tag]
             - get: version
               resource: azure-build-number
-              passed: [promote]
+              passed: [wuts-azure]
               tags: [*worker_tag]
             - get: main-version
-              passed: [promote]
+              passed:
+                - promote
+                - wuts-azure
               tags: [*worker_tag]
             - get: azure-tested
-              passed: [promote]
+              passed: [wuts-azure]
               trigger: true
+            - get: azure-updates-store
+              passed: [wuts-azure]
+              tags: [*worker_tag]
             - get: azure-base-vhd-uri
-              passed: [promote]
+              passed: [wuts-azure]
+      - task: print-azure-updates
+        file: bosh-windows-stemcell-builder-ci/ci/tasks/print-release-candidate-info/task.yml
+        image: bosh-windows-stemcell-builder-ci-image
+        input_mapping: { azure-build-number: version }
       - task: azure-image-upload
         file: bosh-windows-stemcell-builder-ci/ci/tasks/azure-image-upload/task.yml
         image: bosh-windows-stemcell-builder-ci-image
@@ -3083,7 +3073,6 @@ jobs:
             - get: stemcell-builder
               passed:
                 - promote-aws
-                - promote-azure
                 - promote-gcp
                 - promote-stembuild
               tags: [*worker_tag]
@@ -3092,14 +3081,11 @@ jobs:
               trigger: true
               passed:
                 - promote-aws
-                - promote-azure
                 - promote-gcp
                 - promote-stembuild
               tags: [*worker_tag]
             - get: aws-stemcell-final
               passed: [promote-aws]
-            - get: azure-stemcell-final
-              passed: [promote-azure]
             - get: gcp-stemcell-final
               passed: [promote-gcp]
             - get: stembuild-untested-windows

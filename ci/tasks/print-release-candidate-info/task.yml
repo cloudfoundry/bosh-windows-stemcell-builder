@@ -5,12 +5,20 @@ inputs:
   - name: bosh-windows-stemcell-builder-ci
   - name: main-version
   - name: aws-build-number
+    optional: true
   - name: aws-govcloud-build-number
+    optional: true
   - name: azure-build-number
+    optional: true
   - name: gcp-build-number
+    optional: true
   - name: aws-updates-store
+    optional: true
   - name: aws-govcloud-updates-store
+    optional: true
   - name: azure-updates-store
+    optional: true
   - name: gcp-updates-store
+    optional: true
 run:
   path: bosh-windows-stemcell-builder-ci/ci/tasks/print-release-candidate-info/run
